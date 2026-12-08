@@ -24,7 +24,10 @@ def daily_counts(path=discordData.DEFAULT_PATH):
     return daily_counts_from(discordData.all_messages(path))
 
 
-UNITS = ('day', 'week', 'month')
+UNITS = ('day', 'week', 'month', 'year')
+
+# pandas frequency for each unit; a period is labelled by its first day (weeks start on Monday)
+_FREQ = {'day': 'D', 'week': 'W-MON', 'month': 'MS', 'year': 'YS'}
 
 
 def period_label(ts, unit):
@@ -32,20 +35,22 @@ def period_label(ts, unit):
         return f"week of {ts.date()}"   # weeks start on Monday
     if unit == 'month':
         return ts.strftime('%Y-%m')
+    if unit == 'year':
+        return ts.strftime('%Y')
     return str(ts.date())
 
 
 def bin_counts(daily, unit='day'):
-    """Re-bin a daily-counts DataFrame into weeks (starting Monday) or months."""
+    """Re-bin a daily-counts DataFrame into weeks (starting Monday), months or years."""
+    if unit not in _FREQ:
+        raise ValueError(f"unit must be one of {UNITS}, got {unit!r}")
     if unit == 'day' or daily.empty:
         return daily
     s = daily.set_index('Timestamp')['Messages']
     if unit == 'week':
         s = s.resample('W-MON', label='left', closed='left').sum()
-    elif unit == 'month':
-        s = s.resample('MS').sum()
     else:
-        raise ValueError(f"unit must be one of {UNITS}, got {unit!r}")
+        s = s.resample(_FREQ[unit]).sum()
     return pd.DataFrame({'Timestamp': s.index, 'Messages': s.values})
 
 
@@ -126,6 +131,125 @@ def graph(path=discordData.DEFAULT_PATH, unit='day'):
     df = daily_counts(path)
     df.to_csv(discordData.output_path('df1.csv'), index=False)  # always daily; the dashboard re-bins it
     make_figure(bin_counts(df, unit), title=f"Messages per {unit}").show()
+
+
+# Chat kinds graph_top_chats ranks together by default; short tags shown after each name
+ALL_KINDS = ('dm', 'group', 'server')
+KIND_TAGS = {'dm': 'DM', 'group': 'group', 'server': 'server', 'other': 'other'}
+
+
+def merge_servers(channels):
+    """Combine each server's channels into one entry named after the server; other chats are unchanged."""
+    merged, servers = [], {}
+    for c in channels:
+        if c['kind'] == 'server' and c['guild']:
+            servers.setdefault(c['guild'], []).append(c)
+        else:
+            merged.append(c)
+    for guild, chs in servers.items():
+        merged.append({'id': guild, 'name': guild, 'kind': 'server', 'guild': guild,
+                       'messages': pd.concat([c['messages'] for c in chs], ignore_index=True)})
+    return merged
+
+
+def top_chats(channels, n=5, kinds=ALL_KINDS):
+    """The n chats with the most messages (all-time) among the given kinds ('dm', 'group', 'server').
+
+    Servers count as one chat each (all their channels combined).
+    """
+    chats = [c for c in merge_servers(channels) if len(c['messages']) and c['kind'] in kinds]
+    return sorted(chats, key=lambda c: len(c['messages']), reverse=True)[:n]
+
+
+def counts_by_person(channels, unit='month', tag_kinds=False):
+    """Wide DataFrame: one row per period, one column per chat (in the given order), message counts.
+
+    Every period from the first message to the last is present, with 0 where nobody was messaged.
+    tag_kinds adds the chat kind to each column name, e.g. "alice (DM)".
+    """
+    series = {}
+    for c in channels:
+        daily = daily_counts_from(c['messages'])
+        if daily.empty:
+            continue
+        name = discordData.display_name(c['name'])
+        if tag_kinds:
+            name = f"{name} ({KIND_TAGS.get(c['kind'], c['kind'])})"
+        if name in series:
+            name = f"{name} ({c['id']})"
+        series[name] = bin_counts(daily, unit).set_index('Timestamp')['Messages']
+    if not series:
+        return pd.DataFrame()
+
+    wide = pd.DataFrame(series)
+    full = pd.date_range(wide.index.min(), wide.index.max(), freq=_FREQ[unit])
+    return wide.reindex(full).fillna(0).astype(int)
+
+
+# Categorical series colors for a dark surface, in fixed order (never cycled).
+SERIES_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767']
+_DARK = dict(paper_bgcolor="#1a1a19", plot_bgcolor="#1a1a19", font=dict(color="#f0efec"))
+_GRID = "#383835"
+_HOVER_DATE = {'day': '%Y-%m-%d', 'week': 'week of %Y-%m-%d', 'month': '%b %Y', 'year': '%Y'}
+
+
+_DASHES = ['solid', 'dash', 'dot', 'dashdot']
+
+
+TOTAL_COLOR = "#c3c2b7"   # neutral gray, outside the categorical palette
+
+
+def make_people_figure(wide, unit, title, legend_title="Chat", total=None):
+    """Messages per period for each chat, all on one line chart.
+
+    The first 8 chats get distinct colors; after that the colors repeat with a different
+    line style (dashed, dotted, ...), so every line is still distinguishable.
+    total, if given, is a Series of all messages per period, drawn as a thicker gray line.
+    """
+    hover = "%{y:,} messages"
+    mode = "lines" if len(wide) > 60 else "lines+markers"
+
+    fig = go.Figure()
+    if total is not None:
+        fig.add_trace(go.Scatter(
+            x=total.index, y=total.values, name="All messages", mode=mode,
+            line=dict(color=TOTAL_COLOR, width=3), marker=dict(size=8),
+            hovertemplate=hover,
+        ))
+    for i, name in enumerate(wide.columns):
+        color = SERIES_COLORS[i % len(SERIES_COLORS)]
+        dash = _DASHES[(i // len(SERIES_COLORS)) % len(_DASHES)]
+        fig.add_trace(go.Scatter(
+            x=wide.index, y=wide[name], name=f"#{i + 1} {name}", mode=mode,
+            line=dict(color=color, width=2, dash=dash), marker=dict(size=8),
+            hovertemplate=hover,
+        ))
+
+    fig.update_layout(title=title, hovermode="x unified", legend=dict(title=legend_title),
+                      yaxis_title=f"Messages per {unit}", **_DARK)
+    fig.update_xaxes(showgrid=False, linecolor=_GRID, hoverformat=_HOVER_DATE[unit])
+    fig.update_yaxes(gridcolor=_GRID, zeroline=False, rangemode="tozero")
+    return fig
+
+
+def graph_top_chats(path=discordData.DEFAULT_PATH, n=5, unit='month', kinds=ALL_KINDS):
+    """Show messages per day/week/month/year for your n most-messaged (all-time) chats, plus all messages.
+
+    DMs, group chats and servers are ranked together by default; e.g. kinds=('dm', 'group') leaves servers out.
+    """
+    unknown = set(kinds) - set(KIND_TAGS)
+    if unknown:
+        raise ValueError(f"unknown chat kinds {sorted(unknown)}; use some of {ALL_KINDS}")
+    wide = counts_by_person(top_chats(discordData.load_channels(path), n, kinds), unit, tag_kinds=len(kinds) > 1)
+    if wide.empty:
+        print("No chats with valid timestamps to graph.")
+        return None
+    # All messages, every chat; its period range covers every chat's, so line everyone up on it
+    total = bin_counts(daily_counts(path), unit).set_index('Timestamp')['Messages']
+    wide = wide.reindex(total.index, fill_value=0)
+    title = f"Messages per {unit}: all messages and your top {len(wide.columns)} chats"
+    make_people_figure(wide, unit, title, total=total).show()
+    return wide
 
 
 def graph_channel(channel, unit='day'):

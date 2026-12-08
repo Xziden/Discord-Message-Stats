@@ -214,7 +214,7 @@ def compute(channels, year, tzinfo=None):
         "late_night": int(hours[0:5].sum()),
         "chats": int(per_channel.size),
         "people": int(dm_counts.size),
-        "top_people": _ranked(dm_counts, label),
+        "top_people": _ranked(dm_counts, label, n=10),
         "top_servers": _ranked(server_counts, str),
         "server_count": int(server_counts.size),
         "top_groups": _ranked(group_counts, label),

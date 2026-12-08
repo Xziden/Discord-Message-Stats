@@ -10,7 +10,8 @@ Everything runs on your computer. Your data package only includes messages **you
 
 - **Top chats:** your DMs, group chats and server channels, ranked by how many messages you sent.
 - **Per-chat stats:** pick any chat to see its activity over time and its most-used words.
-- **Messages over time:** a graph of everything you sent, by day, week or month.
+- **Messages over time:** a graph of everything you sent, by day, week, month or year.
+- **Top chats over time:** your N most-messaged DMs, group chats and servers (or just DMs and group chats) on one graph, next to all your messages, by day, week, month or year.
 - **Most common words:** with common English words filtered out.
 - **Dashboard:** all of the above in your browser at http://127.0.0.1:8050, with a dropdown to switch between chats.
 - **Discord Rewind:** your year in review. Total messages, your top people, servers and group chats, busiest days and hours, streaks, new people you started talking to, top words and emoji.

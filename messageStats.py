@@ -31,17 +31,19 @@ def ask(question):
 def ask_unit():
     choices = {"": "day", "d": "day", "day": "day",
                "w": "week", "week": "week",
-               "m": "month", "month": "month"}
+               "m": "month", "month": "month",
+               "y": "year", "year": "year"}
     while True:
-        answer = input("Group by (d)ay, (w)eek or (m)onth? [d]: ").strip().lower()
+        answer = input("Group by (d)ay, (w)eek, (m)onth or (y)ear? [d]: ").strip().lower()
         if answer in choices:
             return choices[answer]
-        print("Please enter d, w or m.")
+        print("Please enter d, w, m or y.")
 
 
 def main():
     path = discordData.DEFAULT_PATH
     displayGraph = False
+    displayPeople = False
     displayCommonWords = False
     displayS = False
     displayRewind = False
@@ -51,14 +53,16 @@ def main():
         path = input("Enter your path: ").strip()
         print("The new path is: " + path)
 
-    if ask("Do everything (Discord Rewind, messages-over-time graph, most common words, and the browser dashboard with all of it)? (Y/N): "):
+    if ask("Do everything (Discord Rewind, messages-over-time graphs, most common words, and the browser dashboard with all of it)? (Y/N): "):
         displayS = True
         displayGraph = True
+        displayPeople = True
         displayCommonWords = True
         displayRewind = True
     else:
         displayRewind = ask("Show your Discord Rewind (year in review)? (Y/N): ")
         displayGraph = ask("Graph all your messages over time? (Y/N): ")
+        displayPeople = ask("Graph your top chats (DMs, group chats and servers) over time? (Y/N): ")
         displayCommonWords = ask("List your most common words? (Y/N): ")
 
     channels = discordData.load_channels(
@@ -112,6 +116,15 @@ def main():
     if displayGraph:
         print("\nGraphing all your messages over time...")
         graphMessages.graph(path, ask_unit())
+
+    if displayPeople:
+        answer = input("\nHow many of your top chats should be graphed? (Enter for 5): ").strip()
+        n = int(answer) if answer.isdigit() and int(answer) > 0 else 5
+        hide_servers = ask("Hide servers (only rank DMs and group chats)? (Y/N): ")
+        kinds = ('dm', 'group') if hide_servers else graphMessages.ALL_KINDS
+        unit = ask_unit()
+        print(f"Graphing all your messages and your top {n} {'DMs and group chats' if hide_servers else 'chats'} over time...")
+        graphMessages.graph_top_chats(path, n, unit, kinds)
 
     if displayCommonWords:
         print("\nCounting your most common words...")

@@ -21,14 +21,14 @@
   {/snippet}
 
   <p class="mb-3 text-sm font-semibold text-muted">Direct messages</p>
-  <ol class="space-y-1.5">
+  <ol class="space-y-0.5">
     {#each data.topPeople as person, i}
-      <li class="flex items-center gap-4 rounded-lg px-3 py-3 {i === 0 ? 'bg-raised' : ''}">
-        <span class="w-4 text-center text-sm font-semibold text-muted num">{i + 1}</span>
-        <Avatar name={person.name} size={i === 0 ? 52 : 42} />
+      <li class="flex items-center gap-3 rounded-lg px-3 {i === 0 ? 'bg-raised py-2.5' : 'py-1.5'}">
+        <span class="w-5 text-center text-sm font-semibold text-muted num">{i + 1}</span>
+        <Avatar name={person.name} size={i === 0 ? 44 : 30} />
         <div class="min-w-0 flex-1">
-          <p class="truncate font-semibold {i === 0 ? 'text-xl' : 'text-lg'}">{person.name}</p>
-          <div class="mt-2 h-1.5 rounded-full bg-line/60">
+          <p class="truncate font-semibold {i === 0 ? 'text-lg' : 'text-base'}">{person.name}</p>
+          <div class="mt-1 h-1 rounded-full bg-line/60">
             <div
               class="h-full rounded-full {i === 0 ? 'bg-mention' : 'bg-heat-3'}"
               style:width="{(100 * person.count) / top.count}%"
@@ -36,8 +36,8 @@
           </div>
         </div>
         <div class="w-20 text-right">
-          <p class="font-semibold num">{n(person.count)}</p>
-          <p class="text-sm text-muted num">{pct(person.count, data.total)}%</p>
+          <p class="text-sm font-semibold num">{n(person.count)}</p>
+          <p class="text-xs text-muted num">{pct(person.count, data.total)}%</p>
         </div>
       </li>
     {/each}

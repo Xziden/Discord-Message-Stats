@@ -21,6 +21,16 @@ export function fmtDay(iso: string) {
   return `${MONTHS[m - 1].slice(0, 3)} ${d}`;
 }
 
+/** A duration in hours: "45 minutes", "1.5 hours", "1 hour", "312 hours". */
+export function fmtHours(h: number) {
+  if (h < 1) {
+    const m = Math.round(h * 60);
+    return `${m} ${plural(m, 'minute')}`;
+  }
+  const text = h < 10 ? String(Math.round(h * 10) / 10) : n(h);
+  return `${text} ${text === '1' ? 'hour' : 'hours'}`;
+}
+
 export function fmtHour(h: number) {
   return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 }

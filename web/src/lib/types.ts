@@ -6,6 +6,20 @@ export interface Ranked {
   count: number;
 }
 
+/** Voice chat during the year. Only DM calls can be tied to a person: the export doesn't
+ * record who else was in a server voice channel, so those are grouped by server. */
+export interface Voice {
+  hours: number;
+  sessions: number;
+  days: number;
+  speakingHours: number;
+  longest: { hours: number; date: string; place: string };
+  /** How many people you had DM calls with. */
+  peopleCount: number;
+  people: { name: string; hours: number }[];
+  places: { name: string; kind: 'server' | 'group'; hours: number }[];
+}
+
 export interface Rewind {
   year: number;
   total: number;
@@ -45,4 +59,6 @@ export interface Rewind {
   topWords: { word: string; count: number }[];
   topEmoji: { emoji: string; count: number }[];
   firstMessage: { at: string; chat: string };
+  /** null when the export has no voice activity for this year (or no Activity folder). */
+  voice?: Voice | null;
 }

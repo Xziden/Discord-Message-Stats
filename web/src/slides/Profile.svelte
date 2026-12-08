@@ -1,6 +1,6 @@
 <script lang="ts">
   import Avatar from '../lib/Avatar.svelte';
-  import { fmtHour, MONTHS, n, plural } from '../lib/format';
+  import { fmtHour, fmtHours, MONTHS, n, plural } from '../lib/format';
   import type { Rewind } from '../lib/types';
 
   let { data, restart }: { data: Rewind; restart: () => void } = $props();
@@ -10,6 +10,8 @@
       ['Messages', n(data.total)],
       data.topPeople[0] && ['Top person', data.topPeople[0].name],
       data.topServers[0] && ['Top server', data.topServers[0].name],
+      data.voice && ['Voice chat', fmtHours(data.voice.hours)],
+      data.voice?.people[0] && ['Top call', data.voice.people[0].name],
       ['Busiest month', MONTHS[data.busiestMonth - 1]],
       ['Peak hour', fmtHour(data.peakHour)],
       ['Longest streak', `${data.streak.days} ${plural(data.streak.days, 'day')}`],

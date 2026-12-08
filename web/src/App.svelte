@@ -10,6 +10,7 @@
   import People from './slides/People.svelte';
   import Places from './slides/Places.svelte';
   import Profile from './slides/Profile.svelte';
+  import Voice from './slides/Voice.svelte';
   import Welcome from './slides/Welcome.svelte';
   import Words from './slides/Words.svelte';
 
@@ -26,6 +27,7 @@
       (data.topServers.length > 0 || data.topGroups.length > 0) && {
         channel: 'your-places', topic: 'Where you hung out', component: Places,
       },
+      Boolean(data.voice) && { channel: 'voice-chat', topic: 'Time on voice', component: Voice },
       { channel: 'your-days', topic: `Every day of ${data.year}`, component: Days },
       { channel: 'your-hours', topic: 'When you were around', component: Hours },
       data.newPeople > 0 && { channel: 'new-faces', topic: 'People you met this year', component: NewFaces },

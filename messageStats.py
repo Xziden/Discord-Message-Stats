@@ -40,6 +40,29 @@ def ask_unit():
         print("Please enter d, w, m or y.")
 
 
+def showVoice(path, channels, top_n):
+    """All-time hours in voice chat, per person (DM calls) and per server / group chat."""
+    try:
+        voice = discordData.load_voice(path)
+    except OSError as err:
+        print(f"\nSkipped voice chat stats: {err}")
+        return
+    if not voice or voice["sessions"].empty:
+        print("\nNo voice chat data found (it's in the export's Activity folder, if you requested it).")
+        return
+    sessions = rewind.voice_places(voice["sessions"], channels, discordData.load_guild_names(path))
+    total = sessions["hours"].sum()
+    print(f"\nTime in voice chat (all time): {rewind.fmt_hours(total)} across {commas(len(sessions))} calls")
+    lines = []
+    people = [(name, h) for name, _, h in rewind.hours_by(sessions, ["dm"])]
+    places = [(name, h) for name, _, h in rewind.hours_by(sessions, ["server", "group"])]
+    rewind.hour_ranking(lines, f"Voice calls by person (DM calls, top {min(top_n, len(people))} of {len(people)})",
+                        people[:top_n], total)
+    rewind.hour_ranking(lines, "Voice chat by server / group", places[:top_n], total)
+    for line in lines:
+        print(line)
+
+
 def main():
     path = discordData.DEFAULT_PATH
     displayGraph = False
@@ -97,6 +120,8 @@ def main():
               + " [" + commas(counts[length - k]) + " Messages]")
 
     print("Your total messages are: " + commas(row_count))
+
+    showVoice(path, channels, userDisplay)
 
     if displayRewind:
         default = rewind.default_year(channels)

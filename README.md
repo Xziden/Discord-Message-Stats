@@ -14,7 +14,8 @@ Everything runs on your computer. Your data package only includes messages **you
 - **Top chats over time:** your N most-messaged DMs, group chats and servers (or just DMs and group chats) on one graph, next to all your messages, by day, week, month or year.
 - **Most common words:** with common English words filtered out.
 - **Dashboard:** all of the above in your browser at http://127.0.0.1:8050, with a dropdown to switch between chats.
-- **Discord Rewind:** your year in review. Total messages, your top people, servers and group chats, busiest days and hours, streaks, new people you started talking to, top words and emoji.
+- **Voice chat hours:** total time in voice, hours per person from DM calls, and hours per server and group chat (all time in `messageStats.py`, per year in the Rewind).
+- **Discord Rewind:** your year in review. Total messages, your top people, servers and group chats, busiest days and hours, streaks, new people you started talking to, top words and emoji, and time in voice chat.
 
 ![Messages over time](examples/graph.png)
 
@@ -23,6 +24,8 @@ Everything runs on your computer. Your data package only includes messages **you
 1. **Request your data from Discord:** User Settings → Data & Privacy → Request your data. Discord emails you a download link, which can take a few days.
 2. **Extract it** into a folder named `discord-data` next to `messageStats.py`, so you have `discord-data/Messages/...`. Both the current export layout and the older one (`messages/` with CSV files) work.
 3. **Install the dependencies:** run `nix-shell`, or use Python 3 with `pip install -r requirements.txt`.
+
+Voice chat stats need the **Activity** data in your export (`discord-data/Activity/reporting/events-*.json`). Those logs can be several GB, so the first run reads them once and caches the voice events in `output/voice_events.pickle`. Discord only logs your own side, so time in server voice channels can't be split by who else was there; per-person hours come from DM calls.
 
 ## Usage
 

@@ -457,13 +457,34 @@
    "name": "carol",
    "count": 71
   },
-  { "name": "dave", "count": 58 },
-  { "name": "erin", "count": 44 },
-  { "name": "frank", "count": 37 },
-  { "name": "grace", "count": 29 },
-  { "name": "heidi", "count": 21 },
-  { "name": "ivan", "count": 14 },
-  { "name": "judy", "count": 9 }
+  {
+   "name": "dave",
+   "count": 58
+  },
+  {
+   "name": "erin",
+   "count": 44
+  },
+  {
+   "name": "frank",
+   "count": 37
+  },
+  {
+   "name": "grace",
+   "count": 29
+  },
+  {
+   "name": "heidi",
+   "count": 21
+  },
+  {
+   "name": "ivan",
+   "count": 14
+  },
+  {
+   "name": "judy",
+   "count": 9
+  }
  ],
  "topServers": [
   {
@@ -535,5 +556,60 @@
  "firstMessage": {
   "at": "2026-01-01T01:36",
   "chat": "bob"
+ },
+ "voice": {
+  "hours": 312.4,
+  "sessions": 287,
+  "days": 141,
+  "speakingHours": 96.2,
+  "longest": {
+   "hours": 6.3,
+   "date": "2026-07-18",
+   "place": "Cool Server"
+  },
+  "peopleCount": 9,
+  "people": [
+   {
+    "name": "alice",
+    "hours": 84.5
+   },
+   {
+    "name": "bob",
+    "hours": 41.2
+   },
+   {
+    "name": "carol",
+    "hours": 22.8
+   },
+   {
+    "name": "dave",
+    "hours": 9.6
+   },
+   {
+    "name": "erin",
+    "hours": 3.1
+   },
+   {
+    "name": "frank",
+    "hours": 0.75
+   }
+  ],
+  "places": [
+   {
+    "name": "Cool Server",
+    "kind": "server",
+    "hours": 118.0
+   },
+   {
+    "name": "Other Place",
+    "kind": "server",
+    "hours": 21.5
+   },
+   {
+    "name": "the squad",
+    "kind": "group",
+    "hours": 10.9
+   }
+  ]
  }
 }

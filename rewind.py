@@ -50,6 +50,14 @@ def fmt_day(d):
     return f"{d:%b} {d.day}"
 
 
+def fmt_hours(h):
+    if h < 1:
+        m = round(h * 60)
+        return f"{m} minute{'s' if m != 1 else ''}"
+    text = f"{h:.1f}".rstrip("0").rstrip(".") if h < 10 else f"{h:,.0f}"
+    return f"{text} hour{'s' if text != '1' else ''}"
+
+
 def hour_persona(h):
     if 5 <= h < 12:
         return "Early bird"
@@ -133,10 +141,83 @@ def _longest_streak(days):
     return best
 
 
+# ---------------------------------------------------------------- voice
+
+# channel_type in the event logs: 1 DM call, 3 group call, 2 server voice channel, 13 stage
+_CALL_KINDS = {"1": ("dm", "Unknown DM"), "3": ("group", "Unknown group chat")}
+
+
+def voice_places(sessions, channels, guild_names):
+    """`sessions` with 'name', 'kind' ('dm', 'group' or 'server') and 'hours' columns added.
+
+    The export only logs your own voice events, so a person can only be named for DM
+    calls; server voice channels are grouped by server.
+    """
+    by_id = {c["id"]: c for c in channels}
+
+    def place(ch, guild, channel_type):
+        info = by_id.get(ch)
+        if info and info["kind"] in ("dm", "group"):
+            return discordData.display_name(info["name"]), info["kind"]
+        if channel_type in _CALL_KINDS:
+            kind, unknown = _CALL_KINDS[channel_type]
+            return unknown, kind
+        return guild_names.get(guild) or (info and info["guild"]) or "Unknown server", "server"
+
+    places = [place(*row) for row in zip(sessions["channel"], sessions["guild"], sessions["channel_type"])]
+    out = sessions.copy()
+    out["name"] = [name for name, _ in places]
+    out["kind"] = [kind for _, kind in places]
+    out["hours"] = out["ms"] / 3_600_000
+    return out
+
+
+def hours_by(sessions, kinds):
+    """[(name, kind, hours)] for the given kinds, most hours first."""
+    sub = sessions[sessions["kind"].isin(kinds)]
+    totals = sub.groupby(["name", "kind"])["hours"].sum().sort_values(ascending=False)
+    return [(name, kind, float(h)) for (name, kind), h in totals.items()]
+
+
+def voice_stats(voice, year, tzinfo, channels, guild_names, n_people=10, n_places=5):
+    """Hours in voice chat during `year` (by when each session started), or None."""
+    if not voice or voice["sessions"].empty:
+        return None
+    sessions = voice["sessions"]
+    start = sessions["start"].dt.tz_convert(tzinfo)
+    in_year = (start.dt.year == year).values
+    if not in_year.any():
+        return None
+    yr = voice_places(sessions[in_year].reset_index(drop=True), channels, guild_names)
+    start = start[in_year].reset_index(drop=True)
+
+    speaking = voice["speaking"]
+    speaking_hours = 0.0
+    if not speaking.empty:
+        spoke_at = speaking["ts"].dt.tz_convert(tzinfo)
+        speaking_hours = float(speaking.loc[spoke_at.dt.year == year, "seconds"].sum() / 3600)
+
+    people = hours_by(yr, ["dm"])
+    longest = yr["hours"].idxmax()
+    return {
+        "hours": float(yr["hours"].sum()),
+        "sessions": int(len(yr)),
+        "days": int(start.dt.date.nunique()),
+        "speaking_hours": speaking_hours,
+        "longest": (float(yr.at[longest, "hours"]), start[longest].date(), yr.at[longest, "name"]),
+        "people_count": len(people),
+        "people": [(name, h) for name, _, h in people[:n_people]],
+        "places": hours_by(yr, ["server", "group"])[:n_places],
+    }
+
+
 # ---------------------------------------------------------------- stats
 
-def compute(channels, year, tzinfo=None):
-    """All the Rewind stats for `year`, or None if no messages were sent that year."""
+def compute(channels, year, tzinfo=None, voice=None, guild_names=None):
+    """All the Rewind stats for `year`, or None if no messages were sent that year.
+
+    `voice` is discordData.load_voice() output (optional); `guild_names` names its servers.
+    """
     tzinfo = tzinfo or local_timezone()
     df = _all_messages(channels, tzinfo)
     if df.empty:
@@ -223,10 +304,22 @@ def compute(channels, year, tzinfo=None):
         "top_words": top_words(yr),
         "top_emoji": count_emoji(contents).most_common(5),
         "first_message": (first["ts"], label(first["channel"])),
+        "voice": voice_stats(voice, year, tzinfo, channels, guild_names or {}),
     }
 
 
 # ---------------------------------------------------------------- terminal
+
+def hour_ranking(lines, title, items, total_hours):
+    """Append a ranked list of (name, hours) to `lines`."""
+    if not items:
+        return
+    lines.extend(["", f"  {title}"])
+    width = max(len(name) for name, _ in items) + 2
+    hours_width = max(len(fmt_hours(h)) for _, h in items)
+    for i, (name, h) in enumerate(items, start=1):
+        lines.append(f"    #{i:<2} {name:<{width}}{fmt_hours(h):>{hours_width}}  ({_pct(h, total_hours):.0f}%)")
+
 
 def format_rewind(s):
     year = s["year"]
@@ -257,6 +350,15 @@ def format_rewind(s):
     ts, chat = s["first_message"]
     row("First message", f"{fmt_day(ts)} at {ts:%H:%M}, to {chat}")
     row("Chats", f"{s['chats']:,}  ({s['people']:,} DMs, {s['server_count']:,} servers)")
+    v = s.get("voice")
+    if v:
+        row("Voice chat", f"{fmt_hours(v['hours'])} across {v['sessions']:,} "
+                          f"call{'s' if v['sessions'] != 1 else ''} on {v['days']:,} "
+                          f"day{'s' if v['days'] != 1 else ''}")
+        if v["speaking_hours"]:
+            row("Talking", f"{fmt_hours(v['speaking_hours'])} of that was you talking")
+        h, d, where = v["longest"]
+        row("Longest call", f"{fmt_hours(h)} on {fmt_day(d)}, in {where}")
 
     def ranking(title, items):
         if not items:
@@ -270,6 +372,10 @@ def format_rewind(s):
     ranking("Top people", s["top_people"])
     ranking("Top servers", s["top_servers"])
     ranking("Top group chats", s["top_groups"])
+
+    if v:
+        hour_ranking(lines, "Voice calls by person (DM calls)", v["people"], v["hours"])
+        hour_ranking(lines, "Voice chat by server / group", [(name, h) for name, _, h in v["places"]], v["hours"])
 
     if s["new_people"]:
         lines.extend(["", f"  New this year: you started DMs with {s['new_people']:,} "
@@ -295,6 +401,22 @@ _PLACEHOLDER = "__REWIND_DATA__"
 
 def _people(items):
     return [{"name": name, "count": count} for name, count in items]
+
+
+def _voice_payload(v):
+    if not v:
+        return None
+    hours, day, where = v["longest"]
+    return {
+        "hours": v["hours"],
+        "sessions": v["sessions"],
+        "days": v["days"],
+        "speakingHours": v["speaking_hours"],
+        "longest": {"hours": hours, "date": day.isoformat(), "place": where},
+        "peopleCount": v["people_count"],
+        "people": [{"name": name, "hours": h} for name, h in v["people"]],
+        "places": [{"name": name, "kind": kind, "hours": h} for name, kind, h in v["places"]],
+    }
 
 
 def to_payload(s):
@@ -336,6 +458,7 @@ def to_payload(s):
         "topWords": [{"word": w, "count": c} for w, c in s["top_words"]],
         "topEmoji": [{"emoji": e, "count": c} for e, c in s["top_emoji"]],
         "firstMessage": {"at": first_ts.strftime("%Y-%m-%dT%H:%M"), "chat": first_chat},
+        "voice": _voice_payload(s.get("voice")),
     }
 
 
@@ -368,7 +491,12 @@ def run(path=discordData.DEFAULT_PATH, year=None, open_browser=True, out_file=No
     channels = discordData.load_channels(path)
     tzinfo = local_timezone()
     year = year or default_year(channels, tzinfo)
-    stats = compute(channels, year, tzinfo)
+    try:
+        voice = discordData.load_voice(path)
+    except OSError as err:
+        print(f"Skipped voice chat stats: {err}")
+        voice = None
+    stats = compute(channels, year, tzinfo, voice=voice, guild_names=discordData.load_guild_names(path))
     if stats is None:
         years = available_years(channels, tzinfo)
         print(f"\nNo messages found for {year}."

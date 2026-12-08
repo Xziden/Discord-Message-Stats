@@ -1,170 +1,126 @@
-# last updated: 01/04/2023
+# last updated: 12/02/2026
 
-import os
-import time
-import csv
-import json
-import re
 import pickle
-import graphMessages
-import commonWords
-import displayStats
 
-# Initilization
-path = r"package\messages"
-#e.g "C:\Users\Chubs\Downloads\package\messages"
-entries = os.listdir(path)
-entries.remove("index.json")
-dirs = []
-length = entries.__len__()
-i = 0
-n = 0
-j = 0
-k = 1
-found = 0
-notFound = 0
-row_count = 0
-messages = [[],[],[]]
-displayGraph = False
-displayCommonWords = False
-displayS = False
+import commonWords
+import discordData
+import displayStats
+import graphMessages
+import rewind
 
 
 # Loading bar
-def loadbar(iteration, total, prefix='',suffix='',decimals=1,length=100,fill='>'):
-    percent = ('{0:.' + str(decimals) + 'f}').format(100 * (iteration/float(total)))
+def loadbar(iteration, total, prefix='', suffix='', decimals=1, length=100, fill='>'):
+    percent = ('{0:.' + str(decimals) + 'f}').format(100 * (iteration / float(total)))
     filledLength = int(length * iteration // total)
     bar = fill * filledLength + '-' * (length - filledLength)
-    print(f'\r{prefix} |{bar}| {percent}& {suffix}', end='\r')
+    print(f'\r{prefix} |{bar}| {percent}% {suffix}', end='\r')
     if iteration == total:
         print()
 
 
 # Convert number to number with commas
 def commas(number):
-    return ("{:,}".format(number))
+    return "{:,}".format(number)
 
 
-
-#  x[0][1] > x[0][2] should also change x[1][1] > x[1][2] and so on
-def sort_3d_array(array):
-    # create a list of tuples that contain the corresponding elements from all three subarrays
-    tuples_list = list(zip(array[0], array[1], array[2]))
-    # sort the list of tuples based on the values from the first subarray
-    sorted_tuples = sorted(tuples_list, key=lambda x: x[0])
-    # extract the sorted subarrays from the sorted list of tuples
-    sorted_array = [
-        [t[0] for t in sorted_tuples],
-        [t[1] for t in sorted_tuples],
-        [t[2] for t in sorted_tuples]
-    ]
-    return sorted_array
+def ask(question):
+    return input(question).strip().lower() == "y"
 
 
-# Incase user wants to change path
-if(input("The current path is: "+path+"\nDo you want to change the path? (Y/N): ").lower() == "y"):
-    path = input("Enter your path: ")
-    print("The new path is: "+path)
+def ask_unit():
+    choices = {"": "day", "d": "day", "day": "day",
+               "w": "week", "week": "week",
+               "m": "month", "month": "month"}
+    while True:
+        answer = input("Group by (d)ay, (w)eek or (m)onth? [d]: ").strip().lower()
+        if answer in choices:
+            return choices[answer]
+        print("Please enter d, w or m.")
 
-if(input("Would you like to graph everything [Top words, Top users, Messages overtime]? (Y/N) [EXPERIMENTAL]").lower() == "y"):
-    displayS = True
-    displayGraph = True
-    displayCommonWords = True
-else:
-    if(input("Would you like to graph your overall messages? (Y/N) [EXPERIMENTAL]").lower() == "y"):
+
+def main():
+    path = discordData.DEFAULT_PATH
+    displayGraph = False
+    displayCommonWords = False
+    displayS = False
+    displayRewind = False
+
+    # Incase user wants to change path
+    if ask("The current path is: " + path + "\nDo you want to change the path? (Y/N): "):
+        path = input("Enter your path: ").strip()
+        print("The new path is: " + path)
+
+    if ask("Do everything (Discord Rewind, messages-over-time graph, most common words, and the browser dashboard with all of it)? (Y/N): "):
+        displayS = True
         displayGraph = True
-    if(input("Would you like to graph your overall messages? (Y/N) [EXPERIMENTAL]").lower() == "y"):
         displayCommonWords = True
-
-
-
-
-
-# Get all the message file paths
-while i != length:
-    dirs.append(os.path.join(path,entries[i],"messages.csv"))
-    i=i+1
-    loadbar(i,length,prefix="Getting paths",suffix="Complete",length=50)
-    time.sleep(0.001)
-
-
-# Prevent fuckshittery
-time.sleep(1)
-
-# Read the amount of rows in each messages.csv to count all messages
-while n != length:
-    with open(dirs[n], 'r', encoding='utf-8') as csv_file:
-        csv_reader = csv.reader(csv_file)
-
-        # Skip the header row if it exists
-        header = next(csv_reader, None)
-
-        # Count the remaining rows
-        sumRows = sum(1 for row in csv_reader)
-        row_count = row_count+sumRows
-        messages[0].append(sumRows)
-
-        # Log the user ID in order to pass it to message statistics
-        number = re.findall(r'\d+', str(entries[n]))
-        messages[1].append(number)
-        
-
-    n=n+1
-    loadbar(n,length,prefix="Counting messages",suffix="Complete",length=50)
-
-
-
-print("You have "+str(commas(row_count))+" messages")
-
-
-# Get message statistics
-with open(os.path.join(path,'index.json'), 'r') as file:
-    data = json.load(file)
-
-while j != length:
-    search_key = str(messages[1][j]).replace('[','',-1).replace(']','',-1).replace('\'','',-1)
-    search_result = data.get(str(search_key))
-    j=j+1
-
-    # Print the search result
-    if search_result:
-        found = found+1
-        messages[2].append(search_result)
+        displayRewind = True
     else:
-        notFound = notFound+1
-        messages[2].append('null')
+        displayRewind = ask("Show your Discord Rewind (year in review)? (Y/N): ")
+        displayGraph = ask("Graph all your messages over time? (Y/N): ")
+        displayCommonWords = ask("List your most common words? (Y/N): ")
 
-messagesSorted = sort_3d_array(messages)
+    channels = discordData.load_channels(
+        path,
+        progress=lambda i, n: loadbar(i, n, prefix="Reading messages", suffix="Complete", length=50),
+    )
 
-with open(r'data\topUsers.pickle', 'wb') as f:
-    pickle.dump(messagesSorted, f)
+    # Sort channels by message count (ascending, same layout the old pickle used)
+    channels = sorted(channels, key=lambda c: len(c["messages"]))
+    counts = [len(c["messages"]) for c in channels]
+    ids = [[c["id"]] for c in channels]
+    names = [c["name"] for c in channels]
+    messagesSorted = [counts, ids, names]
+    row_count = sum(counts)
+    length = len(channels)
+
+    print("You have " + commas(row_count) + " messages")
+
+    with open(discordData.output_path('topUsers.pickle'), 'wb') as f:
+        pickle.dump(messagesSorted, f)
+
+    print(f"Across {commas(length)} chats (DMs, group DMs and server channels)")
+
+    answer = input(f"\nHow many of your most-messaged chats should be listed? (1-{length}, Enter for 10): ").strip()
+    userDisplay = int(answer) if answer.isdigit() else 10
+    userDisplay = max(0, min(userDisplay, length))
+    print(f"\nYour top {userDisplay} chats by messages you sent:\n")
+
+    for k in range(1, userDisplay + 1):
+        print("#" + str(k) + " "
+              + discordData.display_name(names[length - k])
+              + " [" + commas(counts[length - k]) + " Messages]")
+
+    print("Your total messages are: " + commas(row_count))
+
+    if displayRewind:
+        default = rewind.default_year(channels)
+        answer = input(f"\nWhich year should your Discord Rewind cover? (Enter for {default}): ").strip()
+        rewind.run(path, int(answer) if answer.isdigit() else default)
+
+    # Per-channel stats: rank #k is channels[length - k]
+    while length:
+        choice = input(f"\nEnter a chat's rank (1-{length}) to see its stats over time, or press Enter to continue: ").strip()
+        if not choice:
+            break
+        if not choice.lstrip('#').isdigit() or not 1 <= int(choice.lstrip('#')) <= length:
+            print(f"Please enter a number between 1 and {length}.")
+            continue
+        graphMessages.graph_channel(channels[length - int(choice.lstrip('#'))], ask_unit())
+
+    if displayGraph:
+        print("\nGraphing all your messages over time...")
+        graphMessages.graph(path, ask_unit())
+
+    if displayCommonWords:
+        print("\nCounting your most common words...")
+        commonWords.wordStats(path)
+
+    if displayS:
+        print("\nStarting the stats dashboard (open the http://127.0.0.1:8050 link below, Ctrl+C to quit)...")
+        displayStats.displayStats(path)
 
 
-userDisplay = int(input("\n\nHow many would you like to display? "))
-print("Top messages:\n")
-
-while(userDisplay != 0):
-    
-    print("#"+str(k)+" "
-          +str(messagesSorted[2][length-k]).replace("Direct Message with ","")
-          +" ["+str(commas(messagesSorted[0][length-k]))+" Messages]")
-    
-    userDisplay = userDisplay-1
-    k = k+1
-
-print("Your total messages are: "+str(commas(row_count)))
-
-
-if displayGraph == True:
-    print("Graphing your messages...")
-    graphMessages.graph()
-
-if displayCommonWords == True:
-    print("Getting most common words...")
-    commonWords.wordStats()
-
-if displayS==True:
-    print("Graphing your messages...")
-    displayStats.displayStats()
-
-
+if __name__ == "__main__":
+    main()

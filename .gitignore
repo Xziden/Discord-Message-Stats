@@ -1,0 +1,12 @@
+# Your Discord data package, and everything generated from it
+discord-data/
+output/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Rewind page dependencies (web/dist/ is committed, so the Rewind works without Node)
+web/node_modules/

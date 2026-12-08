@@ -1,88 +1,108 @@
-import glob
 import pandas as pd
 import plotly.graph_objects as go
- 
 
-def graph():
-
-    # list all csv files only
-    # Enter your path how the example is displayed (2 backslashes)
-    csv_files = glob.glob('package\\messages\\*\\*.{}'.format('csv'))
-    #print(csv_files)
-
-    df_csv_concat = pd.concat([pd.read_csv(file) for file in csv_files ], ignore_index=True)
-    #print(df_csv_concat)
-
-    df_csv_concat.to_csv(r'data\concatenated_data.csv', index=False)
-
-    # Clean the data and put it in new.csv
-    df = pd.read_csv(r'data\concatenated_data.csv') 
-    df['Timestamp'] = df['Timestamp'].astype('str').str.slice(0,10) 
-    df.to_csv(path_or_buf=r'data\new.csv') 
-
-    # Put the dates in dates.csv
-    df = pd.read_csv(r'data\new.csv') # Read the clean CSV file
-    df['Timestamp'] = pd.to_datetime(df['Timestamp'], format='%Y-%m-%d')
-    df['Timestamp'].to_csv(path_or_buf=r'data\dates.csv',index_label='Messages') 
-
-    # Equivelant of ctrl-fing a date and getting results count
-    df = pd.read_csv(r'data\dates.csv')
-    df1 = df.groupby('Timestamp').count().copy() 
-    #print(df.groupby('Timestamp').count().to_string())
-    #print(df.mean(numeric_only=True,skipna = True))
-    df1.to_csv(r"data\df1.csv", sep=",")
+import commonWords
+import discordData
 
 
-    df = pd.read_csv(r'data\df1.csv')
-    df['Timestamp'] = pd.to_datetime(df['Timestamp'])
-    df1 = pd.read_csv(r'data\df1.csv')
-    df1['Timestamp'] = pd.to_datetime(df1['Timestamp'])
+def daily_counts_from(df):
+    """Messages per day for a messages DataFrame, with days that had no messages filled in as 0."""
+    timestamps = pd.to_datetime(df['Timestamp'], format='mixed', utc=True, errors='coerce').dropna()
+    if timestamps.empty:
+        return pd.DataFrame({'Timestamp': pd.Series(dtype='datetime64[ns]'), 'Messages': pd.Series(dtype=int)})
+
+    days = timestamps.dt.tz_localize(None).dt.normalize()
+    counts = days.value_counts().sort_index()
+    full_range = pd.date_range(start=counts.index.min(), end=counts.index.max(), freq='D')
+    counts = counts.reindex(full_range, fill_value=0)
+
+    return pd.DataFrame({'Timestamp': counts.index, 'Messages': counts.values})
 
 
-    # GET MISSING DATES --------------------------------------------------------------------------------
-
-    # Get value of first row, first column
-    first_val = pd.to_datetime(df1.loc[0, "Timestamp"],format='%Y-%m-%d')
-    # Get value of last row, first column
-    last_val = pd.to_datetime(df1.loc[df1.index[-1], "Timestamp"],format='%Y-%m-%d')
-
-    missing_dates = pd.date_range(start = first_val, end = last_val ).difference(df1['Timestamp'])
+def daily_counts(path=discordData.DEFAULT_PATH):
+    """Messages per day across every channel."""
+    return daily_counts_from(discordData.all_messages(path))
 
 
-    # Create a new DataFrame with missing dates
-    new_rows = []
-    for date in missing_dates:
-        new_rows.append({"Timestamp": date, "Messages": 0})
-    new_df = pd.DataFrame(new_rows)
-
-    # Concatenate original DataFrame with new DataFrame and sort by date
-    df = pd.concat([df, new_df]).sort_values("Timestamp")
-
-    # Write new DataFrame to CSV
-    df.to_csv(r"data\df1.csv", index=False)
-
-    # END OF THIS BULLSHIT THAT TOOK ME 8 HOURS ----------------------------------------------------------
+UNITS = ('day', 'week', 'month')
 
 
+def period_label(ts, unit):
+    if unit == 'week':
+        return f"week of {ts.date()}"   # weeks start on Monday
+    if unit == 'month':
+        return ts.strftime('%Y-%m')
+    return str(ts.date())
 
 
+def bin_counts(daily, unit='day'):
+    """Re-bin a daily-counts DataFrame into weeks (starting Monday) or months."""
+    if unit == 'day' or daily.empty:
+        return daily
+    s = daily.set_index('Timestamp')['Messages']
+    if unit == 'week':
+        s = s.resample('W-MON', label='left', closed='left').sum()
+    elif unit == 'month':
+        s = s.resample('MS').sum()
+    else:
+        raise ValueError(f"unit must be one of {UNITS}, got {unit!r}")
+    return pd.DataFrame({'Timestamp': s.index, 'Messages': s.values})
+
+
+def summarize(daily, unit='day'):
+    """Summary statistics for a daily-counts DataFrame, with per-period stats binned by unit."""
+    if daily.empty:
+        return None
+    binned = bin_counts(daily, unit)
+    active = binned[binned['Messages'] > 0]
+    busiest = binned.loc[binned['Messages'].idxmax()]
+    return {
+        'unit': unit,
+        'total': int(daily['Messages'].sum()),
+        'first_day': daily['Timestamp'].iloc[0].date(),
+        'last_day': daily['Timestamp'].iloc[-1].date(),
+        'periods_spanned': len(binned),
+        'active_periods': len(active),
+        'busiest_period': period_label(busiest['Timestamp'], unit),
+        'busiest_count': int(busiest['Messages']),
+        'avg_per_active_period': binned['Messages'].sum() / max(len(active), 1),
+        'avg_per_period': binned['Messages'].mean(),
+    }
+
+
+def format_summary(stats):
+    if stats is None:
+        return ["No messages with valid timestamps."]
+    u = stats['unit']
+    rows = [
+        ("Total messages", f"{stats['total']:,}"),
+        ("First / last message", f"{stats['first_day']} -> {stats['last_day']}"),
+        (f"Active {u}s", f"{stats['active_periods']:,} of {stats['periods_spanned']:,}"),
+        (f"Busiest {u}", f"{stats['busiest_period']} ({stats['busiest_count']:,} messages)"),
+        (f"Average per active {u}", f"{stats['avg_per_active_period']:.1f}"),
+        (f"Average per {u} overall", f"{stats['avg_per_period']:.2f}"),
+    ]
+    width = max(len(label) for label, _ in rows) + 2
+    return [f"{label + ':':<{width}}{value}" for label, value in rows]
+
+
+def make_figure(df, title="Message Stats"):
     # Define custom color palette
     colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728']
 
     # Generate graph using Figure Constructor
     fig = go.Figure(
         go.Scatter(
-            x=df1["Timestamp"],
-            y=df1["Messages"],
-            mode="lines",
+            x=df["Timestamp"],
+            y=df["Messages"],
+            mode="lines" if len(df) > 60 else "lines+markers",
             line=dict(color=colors[0], width=2),
             marker=dict(color=colors[0], size=6)
         )
     )
 
-    
     fig.update_layout(
-        title="Message Stats",
+        title=title,
         paper_bgcolor="#1c1e26",  # Sets background color outside of the graph
         plot_bgcolor="#0d1117",
         xaxis=dict(
@@ -99,5 +119,27 @@ def graph():
         ),
         font=dict(color="#1f77b4"),
     )
+    return fig
 
-    fig.show()
+
+def graph(path=discordData.DEFAULT_PATH, unit='day'):
+    df = daily_counts(path)
+    df.to_csv(discordData.output_path('df1.csv'), index=False)  # always daily; the dashboard re-bins it
+    make_figure(bin_counts(df, unit), title=f"Messages per {unit}").show()
+
+
+def graph_channel(channel, unit='day'):
+    """Print stats for one channel and show its messages-per-day/week/month graph."""
+    name = discordData.display_name(channel['name'])
+    daily = daily_counts_from(channel['messages'])
+
+    print(f"\nStats for {name} (by {unit}):")
+    for line in format_summary(summarize(daily, unit)):
+        print("  " + line)
+
+    print("  Top words in this chat:")
+    for line in commonWords.format_top_words(commonWords.count_words(channel['messages']), 10):
+        print("    " + line)
+
+    if not daily.empty:
+        make_figure(bin_counts(daily, unit), title=f"Messages per {unit}: {name}").show()

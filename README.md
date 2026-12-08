@@ -1,21 +1,82 @@
-# Discord-Stats
+# Discord Message Stats
 
-This program uses discords package data 
-*(settings -> privacy & safety -> request all my data)*
- to count how many messages you have sent in total, and will rank who you sent the most messages to. You can also graph your messages overtime and rank your most used words.
- 
-1. Must have python installed
-2. pip install -r requirements.txt
-3. Put your packages folder in the same folder as messageStats.py
-4. Run messageStats.py
+See how you've used Discord, from your own data package: who you message most, how your activity changed over time, your most-used words, and a year-in-review "Discord Rewind".
 
-Please be careful with your data package. It includes all the messages sent on discord; Do not send it to anyone
-![Alt Text](examples/displayStats.png)
-![Alt Text](examples/example.png)
+Everything runs on your computer. Your data package only includes messages **you** sent, so all stats are about your side of the conversation.
 
-It displays 'nan' for top words if you send alot of images with no words and 'null' in top users for messages sent in a server. This is very easy to fix but im tired
+![Discord Rewind](examples/rewind.png)
 
+## What it does
 
-Special thanks to:
-* Tyler Luedtke for providing the loading bar, https://www.youtube.com/watch?v=MtYOrIwW1FQ
-* @Alir3z4 for providing stop words
+- **Top chats:** your DMs, group chats and server channels, ranked by how many messages you sent.
+- **Per-chat stats:** pick any chat to see its activity over time and its most-used words.
+- **Messages over time:** a graph of everything you sent, by day, week or month.
+- **Most common words:** with common English words filtered out.
+- **Dashboard:** all of the above in your browser at http://127.0.0.1:8050, with a dropdown to switch between chats.
+- **Discord Rewind:** your year in review. Total messages, your top people, servers and group chats, busiest days and hours, streaks, new people you started talking to, top words and emoji.
+
+![Messages over time](examples/graph.png)
+
+## Setup
+
+1. **Request your data from Discord:** User Settings → Data & Privacy → Request your data. Discord emails you a download link, which can take a few days.
+2. **Extract it** into a folder named `discord-data` next to `messageStats.py`, so you have `discord-data/Messages/...`. Both the current export layout and the older one (`messages/` with CSV files) work.
+3. **Install the dependencies:** run `nix-shell`, or use Python 3 with `pip install -r requirements.txt`.
+
+## Usage
+
+```
+python messageStats.py
+```
+
+It asks which features you want, lists your top chats, and lets you open any chat's stats by its rank.
+
+### Discord Rewind
+
+Pick it from `messageStats.py`, or run it on its own:
+
+```
+python rewind.py            # this year (or your latest year with messages)
+python rewind.py 2024       # a specific year
+python rewind.py --no-open  # don't open the page in a browser
+```
+
+It prints a summary in the terminal and saves `output/rewind_<year>.html`, a single page that works offline and makes no network requests. Times are shown in your computer's timezone.
+
+## Privacy
+
+Your data package contains every message you've sent on Discord. Don't share it with anyone.
+
+`discord-data/` and `output/` are gitignored. Everything in `output/` is made from your messages, including the Rewind pages, so check what a file contains before you share it.
+
+## Development
+
+The Rewind page is a Svelte + Tailwind app in `web/`. It builds into one file, `web/dist/index.html`, and `rewind.py` fills your stats into it. You only need Node and pnpm to change the design; `nix-shell` includes both.
+
+```
+cd web
+pnpm install
+pnpm dev      # live preview with made-up sample data (src/sample.json)
+pnpm build    # rebuild dist/index.html after changing the design
+pnpm check    # type-check
+```
+
+To preview the design with your own numbers, `python rewind.py --json some-file.json` saves the raw stats. Don't commit that file.
+
+| File | What it does |
+| --- | --- |
+| `messageStats.py` | The interactive entry point |
+| `discordData.py` | Reads the data package (both export layouts) |
+| `graphMessages.py` | Messages over time, per-chat summaries |
+| `commonWords.py` | Word counts |
+| `displayStats.py` | The browser dashboard (Dash) |
+| `rewind.py` | Discord Rewind stats, terminal summary and page |
+| `web/` | The Rewind page (Svelte + Tailwind) |
+| `data/english.csv` | Common English words left out of word counts |
+
+## Credits
+
+- Tyler Luedtke for the loading bar: https://www.youtube.com/watch?v=MtYOrIwW1FQ
+- [@Alir3z4](https://github.com/Alir3z4) for the stop words list
+
+Licensed under the GNU GPL v3. See [LICENSE](LICENSE).
